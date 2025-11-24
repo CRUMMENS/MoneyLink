@@ -17,7 +17,6 @@ public class Login extends JFrame {
     private JPasswordField passwordField;
 
     public Login() {
-        
 
         setTitle("MoneyLink - Login");
         setSize(500, 500);
@@ -63,6 +62,7 @@ public class Login extends JFrame {
         backButton.setFocusPainted(false);
         addHoverEffect(backButton);
         backButton.addActionListener(e -> {
+            // Se asume que existe la clase Index
             new Index().setVisible(true);
             dispose();
         });
@@ -109,7 +109,8 @@ public class Login extends JFrame {
             URL url = new URL("https://ioc.ferter.es/api/users/login");
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
-            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("Accept", "application/json");
             conn.setDoOutput(true);
 
             //  JSON que enviamos a server
@@ -121,41 +122,58 @@ public class Login extends JFrame {
             // Código de respuesta del servidor
             int code = conn.getResponseCode();
 
-            // code 200 = el servidor responde correctamente
             if (code == 200) {
-                
+
                 String response = readStream(conn.getInputStream());
 
-                // Extraer token → si no existe, no es login válido
+                // Extraer token y nombre
                 String token = extractValue(response, "token");
+                String name = extractValue(response, "name");
+                if (name == null) name = "Usuario";
                 
-                if (token == null || token.isEmpty()) {
-                    JOptionPane.showMessageDialog(this, "Error " + code + " : respuesta inválida del servidor.");
+                String userIdStr = extractValue(response, "id");
+                int userId = -1; // Valor predeterminado para manejo de errores
+                
+                if (userIdStr != null) {
+                    try {
+                        userId = Integer.parseInt(userIdStr);
+                    } catch (NumberFormatException e) {
+                        System.err.println("Error al parsear el ID de usuario: " + userIdStr);
+                    }
+                }
+                
+                if (token == null || token.isEmpty() || userId == -1) {
+                    JOptionPane.showMessageDialog(this, "Error " + code + " : respuesta inválida del servidor (falta token o ID).");
                     return;
                 }
 
-                // Comprobar si es administrador o usuario normal
+                // Comprobar rol
                 boolean isAdmin = response.contains("\"role\":\"admin\"");
-                String name = extractValue(response, "name");
-                if (name == null) name = "Usuario";
 
                 JOptionPane.showMessageDialog(this, "Login exitoso. Bienvenido " + (isAdmin ? "Administrador" : name));
-                
+
                 dispose();
 
-                if (isAdmin) new HomeAdmin(token).setVisible(true);
-                else new HomeUser(name, token).setVisible(true);
-            }
-            else if (code == 401) {
+                // --- Variables finales para lambdas ---
+                final String finalToken = token;
+                final String finalName = name;
+                final int finalUserId = userId;
+
+                if (isAdmin) {
+                    //Si es admin: pasa el token y el userId
+                    SwingUtilities.invokeLater(() -> new HomeAdmin(finalToken, finalUserId).setVisible(true));
+                } else {
+                    // Si es user: pasa el nombre, el token y el userId
+                    SwingUtilities.invokeLater(() -> new HomeUser(finalName, finalToken, finalUserId).setVisible(true));
+                }
+
+            } else if (code == 401) {
                 JOptionPane.showMessageDialog(this, "Email o contraseña incorrectos.");
-            }
-            else if (code == 404) {
+            } else if (code == 404) {
                 JOptionPane.showMessageDialog(this, "Usuario no encontrado.");
-            }
-            else if (code >= 500) {
+            } else if (code >= 500) {
                 JOptionPane.showMessageDialog(this, "Error " + code + " en el servidor. Inténtalo más tarde.");
-            }
-            else {
+            } else {
                 JOptionPane.showMessageDialog(this, "Error " + code + ": No se pudo iniciar sesión.");
             }
 
@@ -177,15 +195,27 @@ public class Login extends JFrame {
         return response.toString();
     }
 
-    // --- EXTRAER VALORES DEL JSON DE RESPUESTA  ---
     private String extractValue(String json, String key) {
+        // Primero busca la clave como una cadena (rodeada de comillas), útil para token y name.
         String pattern = "\"" + key + "\":\"";
         int start = json.indexOf(pattern);
-        if (start == -1) return null;
-        start += pattern.length();
-        int end = json.indexOf("\"", start);
-        if (end == -1) return null;
-        return json.substring(start, end);
+        if (start != -1) {
+            start += pattern.length();
+            int end = json.indexOf("\"", start);
+            if (end != -1) return json.substring(start, end);
+        }
+        
+        // Si no se encontró como cadena, busca la clave como un número (sin comillas), útil para id.
+        pattern = "\"" + key + "\":";
+        start = json.indexOf(pattern);
+        if (start != -1) {
+            start += pattern.length();
+            int end = json.indexOf(",", start); // El valor numérico termina en una coma o }
+            if (end == -1) end = json.indexOf("}", start); 
+            if (end != -1) return json.substring(start, end).trim(); // Elimina espacios en blanco
+        }
+        
+        return null;
     }
 
     // MAIN: ejecuta la ventana

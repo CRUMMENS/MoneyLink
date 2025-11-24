@@ -1,0 +1,30 @@
+[
+  {
+    "date": "2025-11-28",
+    "salaName": "consequuntur",
+    "salaId": 5,
+    "name": "comprar pc",
+    "target": 750
+  },
+  {
+    "date": "2025-11-29",
+    "salaName": "Familia Feliz",
+    "salaId": 11,
+    "name": "viaje a Japón",
+    "target": 1800
+  },
+  {
+    "date": "2025-12-21",
+    "salaName": "Sala de Luis",
+    "salaId": 2,
+    "name": "regalos navidad",
+    "target": 600
+  },
+  {
+    "date": "2025-12-31",
+    "salaName": "nesciunt",
+    "salaId": 3,
+    "name": "comprar coche",
+    "target": 1000
+  }
+]
