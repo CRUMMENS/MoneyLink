@@ -126,7 +126,7 @@ public class UserList extends JFrame {
         backButton.setBackground(new Color(255, 204, 204));
         backButton.setFocusPainted(false);
         backButton.addActionListener(e -> {
-            new HomeAdmin(token, userId).setVisible(true);
+            new HomeAdmin().setVisible(true);
             dispose();
         });
 

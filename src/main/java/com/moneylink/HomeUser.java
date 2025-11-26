@@ -12,6 +12,8 @@ import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import com.moneylink.AppState.AppState;
+
 public class HomeUser extends JFrame {
 
     private String token;
@@ -25,10 +27,11 @@ public class HomeUser extends JFrame {
     private final Color ALERT_RED = new Color(220, 0, 0);
 
  
-    public HomeUser(String name, String token, int userId) {
-        this.name = name;
-        this.token = token;
-        this.userId = userId;
+    public HomeUser() {
+        AppState appState = AppState.getInstance();
+        this.name = appState.getUserName();
+        this.token = appState.getToken();
+        this.userId = Integer.parseInt(appState.getUserId());
         this.ALERTS_FILE = "alerts_" + userId + ".json"; // Archivo de alertas local
 
         initUI();

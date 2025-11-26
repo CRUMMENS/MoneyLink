@@ -6,8 +6,8 @@ import java.awt.event.*;
 
 public class Index extends JFrame {
 
-    public Index() {
-        
+    public Index() {        
+
         // Configuración de la ventana
         setTitle("MoneyLink - Index");
         setSize(500, 500);

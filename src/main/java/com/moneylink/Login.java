@@ -1,6 +1,11 @@
 package com.moneylink;
 
-import javax.swing.*;
+import com.moneylink.ApiService.ApiResponse;
+import com.moneylink.ApiService.ApiService;
+import com.moneylink.AppState.AppState;
+import com.moneylink.FormUtils.FormUtils;
+import com.moneylink.FormUtils.FormValidators;
+import com.moneylink.WindowUtils.WindowUtils;
 import java.awt.*;
 import java.awt.event.*;
 import java.io.BufferedReader;
@@ -10,216 +15,115 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer.Form;
+
+import javax.swing.*;
+
+import org.json.JSONObject;
 
 public class Login extends JFrame {
 
-    private JTextField emailField;
-    private JPasswordField passwordField;
+  private JTextField emailField;
+  private JPasswordField passwordField;
+  private AppState appState;
 
-    public Login() {
+  public Login() {
+    // --- CONFIGURACIÓN DEL FRAME ---
+    WindowUtils.setupFrame(this, "MoneyLink - Login");
 
-        setTitle("MoneyLink - Login");
-        setSize(500, 500);
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setLocationRelativeTo(null);
-        setLayout(null);
-        getContentPane().setBackground(new Color(0, 204, 204));
+    // --- TÍTULO PRINCIPAL ---
+    WindowUtils.addMainTitle(this);
 
-        // --- TÍTULO PRINCIPAL ---
-        JLabel title = new JLabel("MONEYLINK", SwingConstants.CENTER);
-        title.setFont(new Font("Segoe UI", Font.BOLD, 36));
-        title.setForeground(new Color(228, 228, 106));
-        title.setBounds(50, 30, 350, 50);
-        add(title);
+    // --- SUBTÍTULO ---
+    WindowUtils.addSubtitle(this, "Inicia sesión");
 
-        // --- SUBTÍTULO ---
-        JLabel subtitle = new JLabel("Inicia sesión", SwingConstants.CENTER);
-        subtitle.setFont(new Font("Segoe UI", Font.BOLD, 18));
-        subtitle.setForeground(Color.BLACK);
-        subtitle.setBounds(100, 90, 250, 30);
-        add(subtitle);
+    // --- EMAIL ---
+    emailField = (JTextField) FormUtils.createFormField(this, "Email:", "text", 50, 140);
+    // --- PASSWORD ---
+    passwordField = (JPasswordField) FormUtils.createFormField(this, "Password:", "password", 50, 180);
 
-        // --- EMAIL ---
-        JLabel emailLabel = new JLabel("Email:");
-        emailLabel.setBounds(50, 140, 80, 25);
-        add(emailLabel);
-        emailField = new JTextField();
-        emailField.setBounds(150, 140, 250, 25);
-        add(emailField);
+    // --- BOTÓN ATRÁS ---
+    JButton backButton = FormUtils.createButton(this, "Atrás", 50, 250, this::backButtonActionPerformed);
 
-        // --- PASSWORD ---
-        JLabel passwordLabel = new JLabel("Password:");
-        passwordLabel.setBounds(50, 180, 80, 25);
-        add(passwordLabel);
-        passwordField = new JPasswordField();
-        passwordField.setBounds(150, 180, 250, 25);
-        add(passwordField);
+    // --- BOTÓN LOGIN ---
+    JButton loginButton = FormUtils.createButton(this, "Iniciar sesión", 250, 250, this::loginButtonActionPerformed);
 
-        // --- BOTÓN ATRÁS ---
-        JButton backButton = new JButton("Atrás");
-        backButton.setBounds(50, 250, 120, 40);
-        backButton.setBackground(new Color(204, 255, 255));
-        backButton.setFocusPainted(false);
-        addHoverEffect(backButton);
-        backButton.addActionListener(e -> {
-            // Se asume que existe la clase Index
-            new Index().setVisible(true);
-            dispose();
-        });
-        add(backButton);
+  }
 
-        // --- BOTÓN LOGIN ---
-        JButton loginButton = new JButton("Iniciar sesión");
-        loginButton.setBounds(250, 250, 150, 40);
-        loginButton.setBackground(new Color(204, 255, 255));
-        loginButton.setFocusPainted(false);
-        addHoverEffect(loginButton);
-        loginButton.addActionListener(e -> sendLoginRequest());
-        add(loginButton);
+  // --- ACCIONES DE LOS BOTONES ---
+  private void backButtonActionPerformed(ActionEvent e) {
+    new Index().setVisible(true);
+    dispose();
+  }
+
+  private void loginButtonActionPerformed(ActionEvent e) {
+    FormValidators.isValidEmail(this, emailField.getText());
+    FormValidators.isNullOrEmptyField(this, new String(passwordField.getPassword()), "Password");
+    sendLoginRequest();
+  }
+
+  // PETICIÓN AL SERVIDOR ---
+
+  private void sendLoginRequest() {
+    // Obtiene los valores de los campos
+    String email = emailField.getText();
+    String password = new String(passwordField.getPassword());
+
+    try {
+
+      // Monto el json body con email y password
+      JSONObject json = new JSONObject();
+      json.put("email", email);
+      json.put("password", password);
+      String jsonBody = json.toString();
+
+      // enviamos POST
+      ApiResponse response = ApiService.sendPostRequest("users/login", jsonBody, null);
+
+      // Código de respuesta del servidor
+      int code = response.getCode();
+
+      if (code != 200) {
+        ApiService.handleNot200Response(this, code);
+        return;
+      }
+
+      // Si codigo de 200 guaradmos token y nombre en el state de la App
+      JSONObject responseData = response.getData();      
+      // Extraer token, id y nombre
+      JSONObject userObj = responseData.optJSONObject("user");
+      String token = responseData.optString("token", null);
+      String userId = userObj != null ? userObj.optString("id", null) : null;
+      String userName = userObj != null ? userObj.optString("name", null) : null;
+      String userRol = userObj != null ? userObj.optString("role", null) : null;
+      String userEmail = userObj != null ? userObj.optString("email", null) : null;
+
+      // Guardamos en el state de la app
+      appState = AppState.getInstance();
+      appState.setToken(token);
+      appState.setUserName(userName);
+      appState.setEmail(userEmail);
+      appState.setUserId(userId);
+      appState.setRol(userRol);
+
+      if (appState.isAdmin()) {
+        // Abre la ventana de admin
+        SwingUtilities.invokeLater(() -> new HomeAdmin().setVisible(true));
+      } else {
+        // Abre la ventana de usuario
+        SwingUtilities.invokeLater(() -> new UserTest().setVisible(true));
+      }
+
+      // Cierra la ventana de login
+      dispose();
+
+    } catch (Exception ex) {
+      JOptionPane.showMessageDialog(this, "Excepción: " + ex.getMessage());
     }
+  }
 
-    private void addHoverEffect(JButton button) {
-        Color normal = button.getBackground();
-        Color hover = normal.brighter();
-        button.addMouseListener(new MouseAdapter() {
-            @Override public void mouseEntered(MouseEvent e) { button.setBackground(hover); }
-            @Override public void mouseExited(MouseEvent e) { button.setBackground(normal); }
-        });
-    }
-
-    // --- VALIDACIONES + PETICIÓN AL SERVIDOR ---
-    private void sendLoginRequest() {
-        String email = emailField.getText();
-        String password = new String(passwordField.getPassword());
-
-        //Comprueba si hay campos vacíos
-        if (email.isEmpty() || password.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Por favor, completa todos los campos.");
-            return;
-        }
-
-        // Validación de email
-        if (!email.contains("@") || !email.contains(".")) {
-            JOptionPane.showMessageDialog(this, "Email no válido.");
-            return;
-        }
-
-        try {
-            //Conexión HTTP POST
-            URL url = new URL("https://ioc.ferter.es/api/users/login");
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("POST");
-            conn.setRequestProperty("Content-Type", "application/json");
-            conn.setRequestProperty("Accept", "application/json");
-            conn.setDoOutput(true);
-
-            //  JSON que enviamos a server
-            String jsonInput = "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(jsonInput.getBytes(StandardCharsets.UTF_8));
-            }
-
-            // Código de respuesta del servidor
-            int code = conn.getResponseCode();
-
-            if (code == 200) {
-
-                String response = readStream(conn.getInputStream());
-
-                // Extraer token y nombre
-                String token = extractValue(response, "token");
-                String name = extractValue(response, "name");
-                if (name == null) name = "Usuario";
-                
-                String userIdStr = extractValue(response, "id");
-                int userId = -1; // Valor predeterminado para manejo de errores
-                
-                if (userIdStr != null) {
-                    try {
-                        userId = Integer.parseInt(userIdStr);
-                    } catch (NumberFormatException e) {
-                        System.err.println("Error al parsear el ID de usuario: " + userIdStr);
-                    }
-                }
-                
-                if (token == null || token.isEmpty() || userId == -1) {
-                    JOptionPane.showMessageDialog(this, "Error " + code + " : respuesta inválida del servidor (falta token o ID).");
-                    return;
-                }
-
-                // Comprobar rol
-                boolean isAdmin = response.contains("\"role\":\"admin\"");
-
-                JOptionPane.showMessageDialog(this, "Login exitoso. Bienvenido " + (isAdmin ? "Administrador" : name));
-
-                dispose();
-
-                // --- Variables finales para lambdas ---
-                final String finalToken = token;
-                final String finalName = name;
-                final int finalUserId = userId;
-
-                if (isAdmin) {
-                    //Si es admin: pasa el token y el userId
-                    SwingUtilities.invokeLater(() -> new HomeAdmin(finalToken, finalUserId).setVisible(true));
-                } else {
-                    // Si es user: pasa el nombre, el token y el userId
-                    SwingUtilities.invokeLater(() -> new HomeUser(finalName, finalToken, finalUserId).setVisible(true));
-                }
-
-            } else if (code == 401) {
-                JOptionPane.showMessageDialog(this, "Email o contraseña incorrectos.");
-            } else if (code == 404) {
-                JOptionPane.showMessageDialog(this, "Usuario no encontrado.");
-            } else if (code >= 500) {
-                JOptionPane.showMessageDialog(this, "Error " + code + " en el servidor. Inténtalo más tarde.");
-            } else {
-                JOptionPane.showMessageDialog(this, "Error " + code + ": No se pudo iniciar sesión.");
-            }
-
-            conn.disconnect();
-
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, "Excepción: " + ex.getMessage());
-        }
-    }
-
-    // --- MÉTODO PARA LEER RESPUESTA DEL SERVIDOR ---
-    private String readStream(InputStream stream) throws Exception {
-        BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
-        StringBuilder response = new StringBuilder();
-        String line;
-        while ((line = reader.readLine()) != null) {
-            response.append(line);
-        }
-        return response.toString();
-    }
-
-    private String extractValue(String json, String key) {
-        // Primero busca la clave como una cadena (rodeada de comillas), útil para token y name.
-        String pattern = "\"" + key + "\":\"";
-        int start = json.indexOf(pattern);
-        if (start != -1) {
-            start += pattern.length();
-            int end = json.indexOf("\"", start);
-            if (end != -1) return json.substring(start, end);
-        }
-        
-        // Si no se encontró como cadena, busca la clave como un número (sin comillas), útil para id.
-        pattern = "\"" + key + "\":";
-        start = json.indexOf(pattern);
-        if (start != -1) {
-            start += pattern.length();
-            int end = json.indexOf(",", start); // El valor numérico termina en una coma o }
-            if (end == -1) end = json.indexOf("}", start); 
-            if (end != -1) return json.substring(start, end).trim(); // Elimina espacios en blanco
-        }
-        
-        return null;
-    }
-
-    // MAIN: ejecuta la ventana
-    public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> new Login().setVisible(true));
-    }
+  // MAIN: ejecuta la ventana
+  public static void main(String[] args) {
+    SwingUtilities.invokeLater(() -> new Login().setVisible(true));
+  }
 }

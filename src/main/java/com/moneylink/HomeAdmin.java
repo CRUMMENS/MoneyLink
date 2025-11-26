@@ -12,6 +12,8 @@ import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import com.moneylink.AppState.AppState;
+
 public class HomeAdmin extends JFrame {
 
     private String token;
@@ -23,9 +25,10 @@ public class HomeAdmin extends JFrame {
     private final Color CORPORATE_CYAN = new Color(0, 204, 204);
     private final Color ALERT_RED = new Color(220, 0, 0);
 
-    public HomeAdmin(String token, int userId) {
-        this.token = token;
-        this.userId = userId;
+    public HomeAdmin() {
+        AppState appState = AppState.getInstance();
+        this.token = appState.getToken();
+        this.userId = Integer.parseInt(appState.getUserId());
         this.ALERTS_FILE = "alerts_" + userId + ".json"; // Archivo de alertas local
         initUI();
         // Cargar estado de las alertas/invitaciones al iniciar
